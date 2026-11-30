@@ -608,7 +608,11 @@ body.stale .panels { opacity: 0.45; }
   /* middle row */
   .stream { grid-template-columns: 64px 1fr; }
   .stream-title { font-size: 20px; }
-  .mesh, .history { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--c) transparent; padding-right: 6px; }
+  .mesh, .history, .plex-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--c) transparent; padding-right: 6px; }
+  /* Plex: streams and history scroll together, so the history list itself doesn't scroll */
+  .plex-body { display: flex; flex-direction: column; }
+  .plex-body .history { flex: none; overflow: visible; padding-right: 0; }
+  .plex-body .streams { flex: none; }
   .mesh { gap: 7px; }
   .mesh li { font-size: 15px; }
 

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="lcars.css?v=45">
+  <link rel="stylesheet" href="lcars.css?v=46">
 </head>
 <body>
 <div class="lcars">
@@ -68,9 +68,12 @@
         <!-- Plex -->
         <section class="panel span-6" id="p-plex" data-detail="plex" style="--c:var(--orange)">
           <h2 class="panel-head"><span class="ph-name">PLEX</span><span class="ph-fill"></span><span class="ptag"></span><span class="ph-cap"></span></h2>
-          <div id="plex-streams" class="streams"></div>
-          <div class="sub-bar"><span>RECENTLY WATCHED</span><i></i></div>
-          <ol id="plex-history" class="history"></ol>
+          <!-- One scroll area for both, so a few streams never squeeze the history out of view -->
+          <div id="plex-body" class="plex-body">
+            <div id="plex-streams" class="streams"></div>
+            <div class="sub-bar"><span>RECENTLY WATCHED</span><i></i></div>
+            <ol id="plex-history" class="history"></ol>
+          </div>
         </section>
 
         <!-- Tesla (via TeslaMate): shares the Plex spot; tap either panel to switch -->
@@ -408,6 +411,6 @@
   <ol class="tops" hidden></ol>
 </template>
 
-<script src="app.js?v=45"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

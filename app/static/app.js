@@ -339,14 +339,14 @@ function historyItem(h, more = false) {
 // without a touch they glide back to the top.
 let lastTouch = 0;
 const IDLE_MS = 60000;
-["plex-history", "mesh-log"].forEach((id) =>
+["plex-body", "mesh-log"].forEach((id) =>
   ["scroll", "touchstart", "wheel", "pointerdown"].forEach((ev) =>
     $(id).addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true })));
 setInterval(() => {
   if (Date.now() - lastTouch < IDLE_MS) return;
   closeDetail();
   document.querySelectorAll(".sys").forEach((p) => { if (p.dataset.view !== "overview") setSysView(p, "overview"); });
-  ["plex-history", "mesh-log"].forEach((id) => {
+  ["plex-body", "mesh-log"].forEach((id) => {
     if ($(id).scrollTop > 0) $(id).scrollTo({ top: 0, behavior: "smooth" });
   });
 }, 5000);

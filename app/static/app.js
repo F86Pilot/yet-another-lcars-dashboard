@@ -1049,7 +1049,7 @@ function renderRepeaterDetail() {
   const entry = lastStatus.repeater, d = entry && entry.data, x = detailData.repeater;
   panelState($("d-repeater"), entry);
   if (!d) return;
-  const rows = ((x && x.readings) || d.readings).filter((r) => r.battery_volts);
+  const rows = ((x && x.readings) || d.readings).filter((r) => r.battery_volts).map(withPct);
   $("dr-name").textContent = `${d.label.toUpperCase()} · SOLAR REPEATER · DETAIL`;
   if (!rows.length) return;
   const last = rows[rows.length - 1];
@@ -1058,11 +1058,11 @@ function renderRepeaterDetail() {
   const shown = rows.filter((r) => r.ts >= start);
   const gap = d.poll_minutes * 60 * 3;
 
-  $("dr-now").innerHTML = `${last.battery_volts.toFixed(2)}<span class="dg">V</span>`;
-  $("dr-now").classList.toggle("low", last.battery_volts < RP_LOW_VOLTS);
+  $("dr-now").innerHTML = `${last.pct}<span class="dg">%</span>`;
+  $("dr-now").classList.toggle("low", last.pct < RP_LOW_PCT);
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const tv = rows.filter((r) => r.ts * 1000 >= today.getTime()).map((r) => r.battery_volts);
-  $("dr-today").innerHTML = tv.length ? `${Math.min(...tv).toFixed(2)}<span class="sep">–</span>${Math.max(...tv).toFixed(2)}` : "—";
+  const tv = rows.filter((r) => r.ts * 1000 >= today.getTime()).map((r) => r.pct);
+  $("dr-today").innerHTML = tv.length ? `${Math.min(...tv)}<span class="sep">–</span>${Math.max(...tv)}<span class="dg">%</span>` : "—";
   $("dr-l1").innerHTML = last.uptime_seconds != null ? `UPTIME <b>${fmtUptime(last.uptime_seconds)}</b>` : "";
   $("dr-l2").innerHTML = last.airtime_seconds != null && last.uptime_seconds
     ? `AIRTIME <b>${((100 * last.airtime_seconds) / last.uptime_seconds).toFixed(1)}%</b>` : "";
@@ -1071,14 +1071,15 @@ function renderRepeaterDetail() {
 
   const { grid, ticks } = timeGrid(start, end);
   drawTicks($("dr-ticks"), ticks, start, end);
-  const volts = shown.map((r) => [r.ts, r.battery_volts]);
-  const vr = niceRange(volts.map((p) => p[1]), { step: 0.05, minSpan: 0.2 });
+  const volts = shown.map((r) => [r.ts, r.pct]);
+  const vr = niceRange(volts.map((p) => p[1]), { step: 5, minSpan: 10, floor: 0, ceil: 100 });
   const vs = statOf(volts);
   if (vr) {
     $("dr-svg").innerHTML = chartSvg({ start, end, ...vr, W: 600, H: 200, grid,
-      hlines: [{ v: vs.avg, cls: "base" }, { v: RP_LOW_VOLTS, cls: "low" }], lines: [{ pts: volts, cls: "l-tan", gap }] });
-    drawAxis($("dr-axis"), vr.lo, vr.hi, { n: 4, fmt: (v) => v.toFixed(2) });
-    $("dr-volts-note").textContent = `AVG ${vs.avg.toFixed(2)} · LOW ${vs.min.toFixed(2)} · PEAK ${vs.max.toFixed(2)}`;
+      hlines: [{ v: vs.avg, cls: "base" }, { v: RP_LOW_PCT, cls: "low" }], lines: [{ pts: volts, cls: "l-tan", gap }] });
+    drawAxis($("dr-axis"), vr.lo, vr.hi, { n: 4, fmt: (v) => `${Math.round(v)}%` });
+    drawAxis($("dr-axis-v"), vr.lo, vr.hi, { n: 4, fmt: voltsLabel });
+    $("dr-volts-note").textContent = `NOW ${last.battery_volts.toFixed(2)} V · AVG ${Math.round(vs.avg)}% · LOW ${vs.min}% · PEAK ${vs.max}%`;
   }
 
   // Relayed per hour, from the change in the "sent" counter (a reboot resets it, so drops are skipped)
@@ -1102,13 +1103,13 @@ function renderRepeaterDetail() {
 
   // Each day's low-to-peak range on one shared scale: a solar day charges up, nights drain
   const days = lastDays(hours > 96 ? 14 : 7).map((dd) => {
-    const v = rows.filter((r) => r.ts >= dd.a && r.ts < dd.b).map((r) => r.battery_volts);
+    const v = rows.filter((r) => r.ts >= dd.a && r.ts < dd.b).map((r) => r.pct);
     return { ...dd, known: v.length > 0, lo: v.length ? Math.min(...v) : 0, hi: v.length ? Math.max(...v) : 0 };
   });
   const known = days.filter((dd) => dd.known);
-  const lo = Math.min(...known.map((dd) => dd.lo)) - 0.02, hi = Math.max(...known.map((dd) => dd.hi)) + 0.02;
-  dayColumns($("dr-days"), days.map((dd) => ({ ...dd, parts: [{ from: dd.lo, v: dd.hi, cls: dd.lo < RP_LOW_VOLTS ? "lowv" : "volt" }] })),
-    { min: lo, max: hi, fmt: (dd) => `+${(dd.hi - dd.lo).toFixed(2)}`, sub: (dd) => `${dd.lo.toFixed(2)}–${dd.hi.toFixed(2)}` });
+  const lo = Math.min(...known.map((dd) => dd.lo)) - 2, hi = Math.max(...known.map((dd) => dd.hi)) + 2;
+  dayColumns($("dr-days"), days.map((dd) => ({ ...dd, parts: [{ from: dd.lo, v: dd.hi, cls: dd.lo < RP_LOW_PCT ? "lowv" : "volt" }] })),
+    { min: lo, max: hi, fmt: (dd) => `+${dd.hi - dd.lo}%`, sub: (dd) => `${dd.lo}–${dd.hi}%` });
 }
 
 // ---------- outside (weather) full-screen view ----------
@@ -1235,7 +1236,7 @@ function renderIndoorDetail() {
   $("di-chart-title").textContent = `TEMPERATURE · ${hours === 24 ? "24 HRS" : `${hours / 24} DAYS`}`;
 
   const hum = th.map((p) => [p[0], p[2]]);
-  const hr = niceRange(visible(hum).map((p) => p[1]), { step: 5, minSpan: 10 });
+  const hr = niceRange(visible(hum).map((p) => p[1]), { step: 5, minSpan: 10, floor: 0, ceil: 100 });
   if (hr) {
     $("di-hum-svg").innerHTML = chartSvg({ start, end, ...hr, grid: grid.filter((g) => g.cls === "mid"), lines: [{ pts: hum, cls: "l-blue", step: true }] });
     drawAxis($("di-hum-axis"), hr.lo, hr.hi, { n: 2, fmt: (v) => `${Math.round(v)}%` });
@@ -1351,7 +1352,33 @@ function setupDetails() {
 // Shares the MeshCore spot: tap to switch, and it also flips by itself every 20 seconds.
 
 const RP_DAYS = 4;
-const RP_LOW_VOLTS = 3.6;
+const RP_LOW_PCT = 20;
+// Single-cell Li-ion: resting voltage -> charge left, interpolated between these points.
+// (Reads a few percent high while the sun is charging it.)
+const LIION_CURVE = [[3.27, 0], [3.61, 5], [3.69, 10], [3.71, 15], [3.73, 20], [3.75, 25], [3.77, 30], [3.79, 35],
+  [3.80, 40], [3.82, 45], [3.84, 50], [3.85, 55], [3.87, 60], [3.91, 65], [3.95, 70], [3.98, 75], [4.02, 80],
+  [4.08, 85], [4.11, 90], [4.15, 95], [4.20, 100]];
+function liionPct(v) {
+  const c = LIION_CURVE;
+  if (v <= c[0][0]) return 0;
+  for (let i = 1; i < c.length; i++) {
+    const [v1, p1] = c[i], [v0, p0] = c[i - 1];
+    if (v <= v1) return Math.round(p0 + ((v - v0) / (v1 - v0)) * (p1 - p0));
+  }
+  return 100;
+}
+const withPct = (r) => ({ ...r, pct: liionPct(r.battery_volts) });
+// The other way round, for the charts' volts scale
+function liionVolts(p) {
+  const c = LIION_CURVE;
+  if (p <= 0) return c[0][0];
+  for (let i = 1; i < c.length; i++) {
+    const [v1, p1] = c[i], [v0, p0] = c[i - 1];
+    if (p <= p1) return v0 + ((p - p0) / (p1 - p0)) * (v1 - v0);
+  }
+  return c[c.length - 1][0];
+}
+const voltsLabel = (p) => `${liionVolts(p).toFixed(2)}V`;
 // Two panels sharing one spot. ready() says whether the second one has anything to show.
 function swapPair(mainId, altId, ready) {
   let showingAlt = false;
@@ -1362,7 +1389,18 @@ function swapPair(mainId, altId, ready) {
   };
 }
 let rpConfigured = false, htConfigured = false;
-const swapMeshRepeater = swapPair("p-mesh", "p-repeater", () => rpConfigured);
+const swapMeshRepeaterOnly = swapPair("p-mesh", "p-repeater", () => rpConfigured);
+const swapMeshRepeater = (show) => { swapMeshRepeaterOnly(show); fitRpBase(); };
+// The repeater chart is short: hide the average's labels when they'd sit on the top or bottom ones.
+// Measured only while the panel is on screen (it has no height while MeshCore is showing).
+let rpBaseY = 50;
+function fitRpBase() {
+  const h = $("rp-volts").clientHeight;
+  if (!h) return;
+  const px = (rpBaseY / 100) * h, room = 22;
+  const roomy = px > room && px < h - room;
+  $("rp-base").style.visibility = $("rp-base-v").style.visibility = roomy ? "" : "hidden";
+}
 const swapWeatherHotTub = swapPair("p-weather", "p-hottub", () => htConfigured);
 
 function renderRepeater(entry) {
@@ -1371,12 +1409,12 @@ function renderRepeater(entry) {
   const d = panelState(panel, entry);
   if (!d) return;
   $("rp-name").textContent = `${d.label.toUpperCase()} · SOLAR REPEATER`;
-  const rows = d.readings.filter((r) => r.battery_volts);
+  const rows = d.readings.filter((r) => r.battery_volts).map(withPct);
   if (!rows.length) return;
   const last = rows[rows.length - 1];
-  $("rp-now").innerHTML = `${last.battery_volts.toFixed(2)}<span class="dg">V</span>`;
-  // Red once the cell is nearly empty (a Li-ion cell has little left below ~3.6 V)
-  $("rp-now").classList.toggle("low", last.battery_volts < RP_LOW_VOLTS);
+  $("rp-now").innerHTML = `${last.pct}<span class="dg">%</span>`;
+  $("rp-now").title = `${last.battery_volts.toFixed(2)} V`;
+  $("rp-now").classList.toggle("low", last.pct < RP_LOW_PCT);
   // Header end cap: uptime, like the system panels
   panel.querySelector(".ph-cap").textContent = last.uptime_seconds != null ? fmtUptime(last.uptime_seconds).split(" ")[0] : "";
 
@@ -1384,10 +1422,10 @@ function renderRepeater(entry) {
   const end = Date.now() / 1000, start = end - RP_DAYS * 86400;
   const x = (ts) => ((ts - start) / (end - start)) * 300;
   const shown = rows.filter((r) => r.ts >= start);
-  const volts = shown.map((r) => r.battery_volts);
+  const volts = shown.map((r) => r.pct);
   const baseline = volts.reduce((a, b) => a + b, 0) / volts.length;
-  const lo = Math.floor((Math.min(...volts) - 0.02) * 50) / 50;
-  const hi = Math.ceil((Math.max(...volts) + 0.02) * 50) / 50;
+  const lo = Math.max(0, Math.min(...volts) - 2);
+  const hi = Math.min(100, Math.max(...volts) + 2);
   const y = (v) => 96 - ((v - lo) / (hi - lo)) * 92;
 
   // Midnight lines + weekday labels
@@ -1405,22 +1443,29 @@ function renderRepeater(entry) {
   const runs = [[]];
   shown.forEach((r, i) => {
     if (i && r.ts - shown[i - 1].ts > d.poll_minutes * 60 * 3) runs.push([]);
-    runs[runs.length - 1].push(`${x(r.ts).toFixed(1)},${y(r.battery_volts).toFixed(1)}`);
+    runs[runs.length - 1].push(`${x(r.ts).toFixed(1)},${y(r.pct).toFixed(1)}`);
   });
   $("rp-volts").innerHTML = dayLines
     + `<line class="base" x1="0" y1="${y(baseline)}" x2="300" y2="${y(baseline)}"/>`
     + runs.filter((r) => r.length).map((r) => `<polyline points="${r.join(" ")}"/>`).join("")
-    + `<circle cx="${x(last.ts)}" cy="${y(last.battery_volts)}" r="2.5"/>`;
-  $("rp-hi").textContent = hi.toFixed(2);
-  $("rp-lo").textContent = lo.toFixed(2);
+    + `<circle cx="${x(last.ts)}" cy="${y(last.pct)}" r="2.5"/>`;
+  $("rp-hi").textContent = `${hi}%`;
+  $("rp-lo").textContent = `${lo}%`;
   const base = $("rp-base");
-  base.textContent = baseline.toFixed(2);
+  base.textContent = `${Math.round(baseline)}%`;
   base.style.top = `${y(baseline)}%`;
+  $("rp-hi-v").textContent = voltsLabel(hi);
+  $("rp-lo-v").textContent = voltsLabel(lo);
+  const baseV = $("rp-base-v");
+  baseV.textContent = voltsLabel(baseline);
+  baseV.style.top = `${y(baseline)}%`;
+  rpBaseY = y(baseline);
+  fitRpBase();
 
   // Peak since local midnight
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const todays = rows.filter((r) => r.ts * 1000 >= today.getTime()).map((r) => r.battery_volts);
-  $("rp-peak").innerHTML = todays.length ? `${Math.max(...todays).toFixed(2)}<span class="dg">V</span>` : "—";
+  const todays = rows.filter((r) => r.ts * 1000 >= today.getTime()).map((r) => r.pct);
+  $("rp-peak").innerHTML = todays.length ? `${Math.max(...todays)}<span class="dg">%</span>` : "—";
 
   // Packets relayed per hour, from the change in the "sent" counter between readings.
   // A reboot resets the counter, so a drop is skipped rather than drawn as a negative.

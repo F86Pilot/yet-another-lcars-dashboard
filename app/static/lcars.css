@@ -431,6 +431,12 @@ button.ph-cap { border: 0; font-family: inherit; letter-spacing: inherit; cursor
 .dv-chart .rp-axis span, .dv-chart .rp-axis span:first-child, .dv-chart .rp-axis span:last-child { top: auto; bottom: auto; transform: translateY(-50%); }
 .dv-svg { position: absolute; left: 40px; right: 0; top: 0; bottom: 0; width: calc(100% - 40px); height: 100%; border-left: 2px solid var(--dim); border-bottom: 2px solid var(--dim); }
 .dr-main, .dw-main, .di-main { flex: 2 1 0; min-height: 120px; }
+/* Charts with a second scale on the right (repeater: % left, volts right) */
+.rp-chart.dual { grid-template-columns: 34px 1fr 40px; }
+.dv-chart.dual .dv-svg { width: calc(100% - 86px); }
+.dv-chart .rp-axis-r { left: auto; right: 0; width: 40px; }
+.rp-axis-r span { right: auto; left: 0; }
+#rp-days, #dr-ticks { margin-right: 46px; }
 .dv-ticks { margin-left: 40px; height: 17px; font-size: 12px; flex: none; }
 .dv-svg polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .dv-svg .l-orange { stroke: var(--orange); } .dv-svg .l-peach { stroke: var(--peach); stroke-width: 2.5; }

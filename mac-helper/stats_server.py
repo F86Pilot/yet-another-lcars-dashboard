@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 from collections import defaultdict
@@ -24,6 +25,15 @@ latest = {}
 top = {"cpu": [], "mem": [], "net": [], "net_kind": "apps"}
 TOP_N = 5
 cpu_temp = None
+sampled_at = 0.0          # time.monotonic() of the last good reading
+STALE_AFTER = 15          # seconds: older than this, /stats answers with an error instead of old numbers
+RESTART_AFTER = 60        # seconds: no reading this long, the helper quits and launchd starts a fresh one
+
+
+def log_error(where, exc):
+    """One line to helper.log (launchd sends stderr there); the loop then carries on."""
+    print("%s %s: %s: %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), where, type(exc).__name__, exc),
+          file=sys.stderr, flush=True)
 # macmon (brew install macmon) reads Apple Silicon temperature sensors without sudo.
 # LaunchAgents don't get Homebrew's PATH, so look in the usual places.
 MACMON = next((p for p in ("/opt/homebrew/bin/macmon", "/usr/local/bin/macmon") if os.path.exists(p)), None)
@@ -69,17 +79,20 @@ def top_procs_forever():
     """Every 4 s: CPU (% of the whole Mac) and memory per app."""
     ncpu = psutil.cpu_count() or 1
     while True:
-        cpu, mem = defaultdict(float), defaultdict(int)
-        for p in psutil.process_iter(["name", "memory_info"]):
-            try:
-                label = app_label(p.info["name"])
-                cpu[label] += p.cpu_percent(None) / ncpu   # psutil remembers each process between rounds
-                if p.info["memory_info"]:
-                    mem[label] += p.info["memory_info"].rss
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
-        with lock:
-            top["cpu"], top["mem"] = ranked(cpu), ranked(mem)
+        try:
+            cpu, mem = defaultdict(float), defaultdict(int)
+            for p in psutil.process_iter(["name", "memory_info"]):
+                try:
+                    label = app_label(p.info.get("name"))
+                    cpu[label] += p.cpu_percent(None) / ncpu   # psutil remembers each process between rounds
+                    if p.info.get("memory_info"):
+                        mem[label] += p.info["memory_info"].rss
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    continue
+            with lock:
+                top["cpu"], top["mem"] = ranked(cpu), ranked(mem)
+        except Exception as exc:   # one bad round (e.g. a process vanishing mid-read) must not stop the loop
+            log_error("top apps", exc)
         time.sleep(4)
 
 
@@ -108,22 +121,26 @@ def top_net_forever():
         time.sleep(3)
 
 
-def sample_forever():
-    """Every 2 s: measure everything and store it, so requests are instant."""
-    prev = None
-    rx_hist, tx_hist = [], []
-    psutil.cpu_percent(None)
-    while True:
-        time.sleep(2)
+class Sampler:
+    """Measures everything once per call and stores it, so requests are instant."""
+
+    def __init__(self):
+        self.prev = None
+        self.rx_hist, self.tx_hist = [], []
+        psutil.cpu_percent(None)
+
+    def sample(self):
         counters = psutil.net_io_counters(pernic=True)
         iface = "en0" if "en0" in counters else max(counters, key=lambda n: counters[n].bytes_recv)
         c, now = counters[iface], time.monotonic()
         rx = tx = 0
-        if prev:
-            dt = now - prev[0]
-            rx, tx = max(0, (c.bytes_recv - prev[1]) / dt), max(0, (c.bytes_sent - prev[2]) / dt)
-            rx_hist, tx_hist = (rx_hist + [round(rx)])[-90:], (tx_hist + [round(tx)])[-90:]
-        prev = (now, c.bytes_recv, c.bytes_sent)
+        if self.prev:
+            dt = now - self.prev[0]
+            rx = max(0, (c.bytes_recv - self.prev[1]) / dt)
+            tx = max(0, (c.bytes_sent - self.prev[2]) / dt)
+            self.rx_hist = (self.rx_hist + [round(rx)])[-90:]
+            self.tx_hist = (self.tx_hist + [round(tx)])[-90:]
+        self.prev = (now, c.bytes_recv, c.bytes_sent)
 
         vm = psutil.virtual_memory()
         du = psutil.disk_usage(DISK_PATH)
@@ -135,7 +152,7 @@ def sample_forever():
             "uptime_seconds": int(time.time() - psutil.boot_time()),
             "temp_c": cpu_temp,
             "net": {"iface": iface, "rx_bps": round(rx), "tx_bps": round(tx),
-                    "rx_hist": rx_hist, "tx_hist": tx_hist},
+                    "rx_hist": self.rx_hist, "tx_hist": self.tx_hist},
         }
         with lock:
             data["top"] = dict(top)
@@ -143,10 +160,37 @@ def sample_forever():
             latest.update(data)
 
 
+def sample_forever():
+    """Every 2 s. A failed round is logged and skipped: one bad read (macOS once answered
+    "Cannot allocate memory" for the network counters) must never stop the readings."""
+    global sampled_at
+    sampler = Sampler()
+    while True:
+        time.sleep(2)
+        try:
+            sampler.sample()
+            sampled_at = time.monotonic()
+        except Exception as exc:
+            log_error("sample", exc)
+
+
+def watchdog_forever():
+    """If readings stop anyway, quit: launchd (KeepAlive) starts a fresh helper."""
+    while True:
+        time.sleep(10)
+        if sampled_at and time.monotonic() - sampled_at > RESTART_AFTER:
+            log_error("watchdog", RuntimeError("no reading for %ds, restarting" % RESTART_AFTER))
+            os._exit(1)
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/stats":
             self.send_error(404)
+            return
+        # Old numbers look live on the wall, so say so instead: the dashboard then marks the panel down
+        if not sampled_at or time.monotonic() - sampled_at > STALE_AFTER:
+            self.send_error(503, "no fresh reading" if sampled_at else "starting up")
             return
         with lock:
             body = json.dumps(latest).encode()
@@ -165,4 +209,5 @@ if __name__ == "__main__":
     threading.Thread(target=top_procs_forever, daemon=True).start()
     threading.Thread(target=top_net_forever, daemon=True).start()
     threading.Thread(target=temp_forever, daemon=True).start()
+    threading.Thread(target=watchdog_forever, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

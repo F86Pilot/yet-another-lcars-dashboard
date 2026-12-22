@@ -115,11 +115,12 @@ function panelState(panel, entry) {
   return entry.data;
 }
 
-// ---------- system panels (server, NAS, Mac) ----------
+// ---------- system panels (server, NAS, Mac, Windows PC) ----------
 
 // Tapping a system panel steps through what's using it: CPU → MEMORY → NETWORK → back.
-const SYS_VIEWS = ["overview", "cpu", "mem", "net"];
-const VIEW_NAMES = { cpu: "CPU", mem: "MEMORY", net: "NETWORK" };
+// The Windows PC can't split network use by app, so its third view is the GPU instead.
+const VIEW_NAMES = { cpu: "CPU", mem: "MEMORY", net: "NETWORK", gpu: "GPU" };
+const sysViews = (s) => ["overview", "cpu", "mem", s && s.top && s.top.net == null && s.top.gpu ? "gpu" : "net"];
 const lastSys = {};   // latest data per panel, so a tap redraws right away
 let lastStatus = {};  // the whole latest /api/status, for the full-screen views
 
@@ -130,7 +131,8 @@ function setupSystemPanels() {
     panel.dataset.view = "overview";
     onTap(panel, () => {
       lastTouch = Date.now();
-      const next = SYS_VIEWS[(SYS_VIEWS.indexOf(panel.dataset.view) + 1) % SYS_VIEWS.length];
+      const views = sysViews(lastSys[panel.id]);
+      const next = views[(views.indexOf(panel.dataset.view) + 1) % views.length];
       chirp();
       setSysView(panel, next);
     });
@@ -171,6 +173,9 @@ function sysTopRows(s, view) {
   } else if (view === "mem") {
     const scale = Math.max(s.ram.total * 0.1, ...(t.mem || []).map((x) => x.value));
     rows = (t.mem || []).map((x) => ({ name: x.name, pct: (x.value / scale) * 100, val: fmtBytes(x.value) }));
+  } else if (view === "gpu") {
+    const scale = Math.max(10, ...(raw.gpu || []).map((x) => x.value));
+    rows = (raw.gpu || []).map((x) => ({ name: x.name, pct: (x.value / scale) * 100, val: `${Math.round(x.value)}%` }));
   } else if (t.net_kind === "services") {
     // The NAS can't split bandwidth by app, so show who's connected to which service
     const scale = Math.max(1, ...(t.net || []).map((x) => x.value));
@@ -204,6 +209,11 @@ function renderSystem(panel, entry) {
 
   setSegs(q(".s-cpu"), s.cpu_percent);
   q(".v-cpu").textContent = `${Math.round(s.cpu_percent)}%`;
+  q(".m-gpu").hidden = !s.gpu;
+  if (s.gpu) {
+    setSegs(q(".s-gpu"), s.gpu.percent);
+    q(".v-gpu").textContent = `${Math.round(s.gpu.percent)}%`;
+  }
   setSegs(q(".s-ram"), (s.ram.used / s.ram.total) * 100, { hot: 85, crit: 95 });
   q(".v-ram").textContent = fmtRam(s.ram.used, s.ram.total);
   setSegs(q(".s-disk"), (s.disk.used / s.disk.total) * 100, { hot: 80, crit: 92 });
@@ -216,11 +226,29 @@ function renderSystem(panel, entry) {
     { values: s.net.tx_hist, color: color("blue") },
   ], { min: 0 });
 
-  // Header end cap: uptime and temperature, e.g. "47D · 59°"
-  const cap = [fmtUptime(s.uptime_seconds).split(" ")[0]];
+  // Header end cap: uptime and temperature, e.g. "47D · 59°" (or "5H", "26M" just after a boot)
+  const up = s.uptime_seconds, cap = [up >= 86400 ? `${Math.floor(up / 86400)}D` : up >= 3600 ? `${Math.floor(up / 3600)}H` : `${Math.floor(up / 60)}M`];
   if (s.temp_c != null) cap.push(`${Math.round(s.temp_c)}°`);
   if (s.healthy === false) cap.unshift("⚠ DEGRADED");
   q(".ph-cap").textContent = cap.join(" · ");
+}
+
+// The Windows PC is usually off, so its panel only slides in while it's answering.
+// It stays a little while after the last reading, so a reboot or a slow answer doesn't make it flicker.
+const PC_GRACE_MS = 45000;
+let pcShown = false;
+function showPc(data) {
+  const e = data.pc;
+  const on = !!(e && e.configured && e.updated_at &&
+    (e.ok || Date.parse(data.generated_at) - Date.parse(e.updated_at) < PC_GRACE_MS));
+  if (on === pcShown) return;
+  pcShown = on;
+  $("sysrow").classList.toggle("pc-on", on);
+  $("p-pc").setAttribute("aria-hidden", String(!on));
+  if (!on) {
+    setSysView($("p-pc"), "overview");
+    if (openKey === "pc") closeDetail();
+  }
 }
 
 // ---------- LCARS title cards (stand-ins for Plex posters) ----------
@@ -917,7 +945,8 @@ function renderSysDetail(key) {
   }
   $("ds-l2").innerHTML = `UP <b>${fmtUptime(s.uptime_seconds)}</b>${fill}`;
   $("ds-l3").innerHTML = s.temp_c != null
-    ? `TEMP <b>${Math.round(s.temp_c)}°C</b>${tStat ? ` · PEAK <b>${Math.round(tStat.max)}°</b>` : ""}` : "";
+    ? `TEMP <b>${Math.round(s.temp_c)}°C</b>${tStat ? ` · PEAK <b>${Math.round(tStat.max)}°</b>` : ""}`
+    : s.gpu ? `GPU <b>${Math.round(s.gpu.percent)}%</b>${s.gpu.mem_total ? ` · VRAM <b>${fmtUsed(s.gpu.mem_used, s.gpu.mem_total, 1024)}</b>` : ""}` : "";
   $("ds-l4").innerHTML = `NET ↓ <b>${fmtRate(s.net.rx_bps)}</b> ↑ <b>${fmtRate(s.net.tx_bps)}</b>`
     + (s.healthy === false ? ` · <b class="alert">⚠ DEGRADED</b>` : s.healthy ? " · HEALTH <b>OK</b>" : "");
 
@@ -945,8 +974,10 @@ function renderSysDetail(key) {
   }
 
   // Top apps, all three at once
-  ["cpu", "mem", "net"].forEach((v) => { const r = sysTopRows(s, v); fillTops($(`ds-top-${v}`), r.rows, r.empty); });
-  $("ds-top-net-title").textContent = s.top && s.top.net_kind === "services" ? "CONNECTIONS" : "TOP · NETWORK";
+  const third = sysViews(s)[3];
+  ["cpu", "mem", third].forEach((v) => { const r = sysTopRows(s, v); fillTops($(`ds-top-${v === "gpu" ? "net" : v}`), r.rows, r.empty); });
+  $("ds-top-net-title").textContent = third === "gpu" ? "TOP · GPU"
+    : s.top && s.top.net_kind === "services" ? "CONNECTIONS" : "TOP · NETWORK";
 }
 
 // ---------- plex full-screen view ----------
@@ -1260,6 +1291,7 @@ const DETAILS = {
   server: { panel: "d-sys", ready: configured("server"), render: () => renderSysDetail("server"), range: "sys", refetch: true },
   nas: { panel: "d-sys", ready: configured("nas"), render: () => renderSysDetail("nas"), range: "sys", refetch: true },
   mac: { panel: "d-sys", ready: configured("mac"), render: () => renderSysDetail("mac"), range: "sys", refetch: true },
+  pc: { panel: "d-sys", ready: () => pcShown, render: () => renderSysDetail("pc"), range: "sys", refetch: true },
   plex: { panel: "d-plex", ready: configured("plex"), render: renderPlexDetail },
   mesh: { panel: "d-mesh", ready: configured("mesh"), render: renderMeshDetail },
   repeater: { panel: "d-repeater", ready: configured("repeater"), render: renderRepeaterDetail, range: "repeater" },
@@ -1686,7 +1718,8 @@ async function poll() {
     const data = await res.json();
     lastStatus = data;
 
-    document.querySelectorAll(".sys").forEach((p) => renderSystem(p, data[p.dataset.key]));
+    document.querySelectorAll(".sys").forEach((p) => { if (data[p.dataset.key]) renderSystem(p, data[p.dataset.key]); });
+    showPc(data);
     renderPlex(data.plex);
     renderMesh(data.mesh);
     renderWeather(data.weather);

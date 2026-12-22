@@ -30,6 +30,7 @@ COLLECTORS = [
     c.ServerStats(),
     c.NasSnmp(),
     c.MacStats(client),
+    c.PcStats(client),
     c.Plex(client),
     c.MeshCore(client),
     c.Weather(client),

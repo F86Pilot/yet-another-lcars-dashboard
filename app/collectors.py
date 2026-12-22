@@ -516,6 +516,31 @@ class MacStats(SystemHistory, Collector):
         return data
 
 
+class PcStats(MacStats):
+    """A Windows PC running pc-helper/stats_server.ps1. It's often switched off, which is normal:
+    the dashboard only shows its panel while this collector is getting readings."""
+    name = "pc"
+
+    def __init__(self, client):
+        self.client = client
+        self.url = env("PC_STATS_URL")
+
+    async def collect(self):
+        # Short timeout: when the PC is off nothing answers, and that's the usual case
+        r = await self.client.get(self.url, timeout=3)
+        r.raise_for_status()
+        data = r.json()
+        data["label"] = env("PC_NAME", "WINDOWS")
+        return data
+
+    @staticmethod
+    def sample(d):
+        s = SystemHistory.sample(d)
+        if d.get("gpu"):
+            s["gpu"] = d["gpu"]["percent"]
+        return s
+
+
 # ------------------------------------------------------------------
 # Plex, via Tautulli
 # ------------------------------------------------------------------

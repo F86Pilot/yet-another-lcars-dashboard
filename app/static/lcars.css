@@ -227,6 +227,24 @@ span > .key:not(:first-child) { margin-left: 10px; }
 .rate.tx { background: var(--blue); border-radius: 0 999px 999px 0; }
 .spark-net { height: 36px; margin-top: 4px; }
 .sys { cursor: pointer; }
+.meter-row[hidden] { display: none; }
+/* With four across, a long name gives way ("SERVERMCSERVE…") so uptime and temperature always fit */
+.sys .ph-name { flex: 0 1 auto; min-width: 0; }
+.sys .ph-cap { flex: none; }
+
+/* The systems row: server, NAS, Mac, and the Windows PC, which slides in at the end
+   only while it's on (app.js sets .pc-on). Flex, so the other three narrow smoothly. */
+.sysrow { grid-column: span 12; display: flex; min-width: 0; --sys-gap: 24px; }
+.sysrow > .panel { flex: 1 1 0; min-width: 0; }
+.sysrow > .panel + .panel { margin-left: var(--sys-gap); }
+.sysrow > #p-pc {
+  flex-grow: 0; margin-left: 0; padding-left: 0; opacity: 0; visibility: hidden; overflow: hidden;
+  transition: flex-grow 0.7s ease, margin-left 0.7s ease, padding-left 0.7s ease, opacity 0.3s ease, visibility 0s 0.7s;
+}
+.sysrow.pc-on > #p-pc {
+  flex-grow: 1; margin-left: var(--sys-gap); padding-left: var(--inset); opacity: 1; visibility: visible;
+  transition: flex-grow 0.7s ease, margin-left 0.7s ease, padding-left 0.7s ease, opacity 0.4s ease 0.35s, visibility 0s;
+}
 /* top-apps view (tap a system panel) */
 .tops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .tops li { display: grid; grid-template-columns: minmax(0, 1.1fr) 1fr 96px; gap: 8px; align-items: center; }
@@ -608,6 +626,7 @@ body.stale .panels { opacity: 0.45; }
   .panel-head { margin-bottom: 8px; flex: none; }
 
   /* systems row */
+  .sysrow { --sys-gap: 22px; }
   .spark-net { height: 28px; }
   .foot { margin-top: 5px; font-size: 13px; }
 
@@ -631,6 +650,10 @@ body.stale .panels { opacity: 0.45; }
 /* ---------- smaller screens ---------- */
 @media (max-width: 1100px) {
   .span-4 { grid-column: span 6; }
+  /* Narrow screens: the systems panels wrap two to a row like the others, and the PC just appears */
+  .sysrow { display: contents; }
+  .sysrow > .panel + .panel, .sysrow.pc-on > #p-pc { margin-left: 0; }
+  .sysrow:not(.pc-on) > #p-pc { display: none; }
 }
 @media (max-width: 800px) {
   .span-4, .span-6 { grid-column: span 12; }

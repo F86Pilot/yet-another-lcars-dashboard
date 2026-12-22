@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="lcars.css?v=47">
+  <link rel="stylesheet" href="lcars.css?v=50">
 </head>
 <body>
 <div class="lcars">
@@ -60,10 +60,14 @@
 
       <main class="panels">
 
-        <!-- Systems: filled in by app.js from the template below -->
-        <section class="panel span-4 sys" id="p-server" data-key="server" data-detail="server" style="--c:var(--blue)"></section>
-        <section class="panel span-4 sys" id="p-nas" data-key="nas" data-detail="nas" style="--c:var(--lavender)"></section>
-        <section class="panel span-4 sys" id="p-mac" data-key="mac" data-detail="mac" style="--c:var(--peach)"></section>
+        <!-- Systems: filled in by app.js from the template below. The Windows PC panel
+             slides in at the end only while the PC is on (app.js adds .pc-on to the row). -->
+        <div class="sysrow" id="sysrow">
+          <section class="panel span-4 sys" id="p-server" data-key="server" data-detail="server" style="--c:var(--blue)"></section>
+          <section class="panel span-4 sys" id="p-nas" data-key="nas" data-detail="nas" style="--c:var(--lavender)"></section>
+          <section class="panel span-4 sys" id="p-mac" data-key="mac" data-detail="mac" style="--c:var(--peach)"></section>
+          <section class="panel span-4 sys" id="p-pc" data-key="pc" data-detail="pc" style="--c:var(--purple)" aria-hidden="true"></section>
+        </div>
 
         <!-- Plex -->
         <section class="panel span-6" id="p-plex" data-detail="plex" style="--c:var(--orange)">
@@ -399,6 +403,7 @@
   <div class="sys-overview">
   <div class="meters">
     <div class="meter-row"><span class="label">CPU</span><div class="segs s-cpu"></div><span class="mval v-cpu">—</span></div>
+    <div class="meter-row m-gpu" hidden><span class="label">GPU</span><div class="segs s-gpu"></div><span class="mval v-gpu">—</span></div>
     <div class="meter-row"><span class="label">MEM</span><div class="segs s-ram"></div><span class="mval v-ram">—</span></div>
     <div class="meter-row"><span class="label">DSK</span><div class="segs s-disk"></div><span class="mval v-disk">—</span></div>
   </div>
@@ -412,6 +417,6 @@
   <ol class="tops" hidden></ol>
 </template>
 
-<script src="app.js?v=47"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>

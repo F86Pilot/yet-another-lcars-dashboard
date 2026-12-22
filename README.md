@@ -19,6 +19,7 @@ This one is wired to **my** setup. Out of the box it supports:
 | **Linux server** | Read directly: the backend runs on this machine, in Docker | CPU, memory, disk, network graph, uptime, CPU temp. Tap for top apps by CPU, memory and network (network per app via `nethogs`). |
 | **Synology NAS** | SNMP v2c (read-only) | CPU, memory, volume, network, uptime, temp. Tap for top processes and connections per service. |
 | **Mac** | A small helper in `mac-helper/` running on the Mac | Same meters, plus CPU temp via [`macmon`](https://github.com/vladkens/macmon) and per-app network via `nettop`. |
+| **Windows PC** | A PowerShell helper in `pc-helper/` (nothing to install) | Same meters plus GPU load and video memory. Tap for top apps by CPU, memory and GPU. The panel **slides in only while the PC is on**, and the other three narrow to make room. |
 | **Plex** | [Tautulli](https://tautulli.com/) API | Who's watching what, with progress, plus a scrollable "recently watched" list. |
 | **MeshCore** | [RemoteTerm](https://github.com/jkingsman/Remote-Terminal-for-MeshCore) API | Latest mesh messages. Tap to switch to the repeater panel. |
 | **Solar repeater** | MeshCore repeater status, requested over the mesh through RemoteTerm | Battery voltage over 4 days, packets relayed per hour, airtime. |
@@ -31,7 +32,7 @@ This one is wired to **my** setup. Out of the box it supports:
 
 | Panel | Full-screen view |
 |---|---|
-| Server / NAS / Mac | CPU, memory and network graphs over 1 hour, 24 hours or 7 days, all three top-app lists at once, disk growth per day, peak temperature. History is saved as one-minute averages in `data/history.db` (kept 8 days), so the graphs start filling after the update. |
+| Server / NAS / Mac / PC | CPU, memory and network graphs over 1 hour, 24 hours or 7 days, all three top-app lists at once, disk growth per day, peak temperature. History is saved as one-minute averages in `data/history.db` (kept 8 days), so the graphs start filling after the update. |
 | Plex | Now playing, plays per day for 30 days, top shows, movies and viewers this week, library size, the last 60 plays. |
 | MeshCore | The last 24 hours of messages, messages per hour by channel, busiest channels and senders, the local radio's signal and packet counts, nodes heard in the last 7 days. |
 | Solar repeater | Battery over 4 or 14 days, each day's low-to-peak range, packets relayed per hour, noise floor. |
@@ -71,6 +72,7 @@ The code is small and plain on purpose, so it's easy to change:
 | `app/static/` | The page: `index.html`, `lcars.css` (all the LCARS shapes) and `app.js` (polls `/api/status` every 3 s and draws the panels). |
 | `app/static/sounds/` | Key-press sounds. One is picked at random on each tap. |
 | `mac-helper/` | Small stats server for a Mac, plus a LaunchAgent installer. |
+| `pc-helper/` | The same for Windows, in PowerShell, plus an installer that runs it at startup. |
 | `.env.example` | Every setting, with comments. Copy it to `.env`. |
 
 The LCARS look is pure CSS. There are no images or icon fonts. It uses:
@@ -131,6 +133,19 @@ To remove it:
 launchctl bootout gui/$(id -u)/com.lcars.machelper; rm ~/Library/LaunchAgents/com.lcars.machelper.plist
 ```
 
+### Windows PC helper (optional)
+
+In an administrator PowerShell on the PC, from the `pc-helper` folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1   # re-run after edits
+powershell -ExecutionPolicy Bypass -File .\stats_server.ps1 -Test   # just print one reading
+```
+
+The installer copies the helper to `C:\ProgramData\lcars-pc-helper`, opens TCP 8089 to your home network (Private network profile only; `-AllowFrom <server-ip>` narrows it), and adds a scheduled task that starts it at boot, at low priority. Add `-Uninstall` to remove all three.
+
+Then set `PC_STATS_URL=http://<pc-ip>:8089/stats` in `.env`. Give the PC a fixed address in your router so the URL keeps working. Windows has no built-in CPU temperature reading, so the PC panel shows uptime only.
+
 ### Wall tablet
 
 Mine is a Fire HD 10 (2023, 1280×800) running [Fully Kiosk Browser](https://www.fully-kiosk.com/), with Amazon's apps disabled over `adb`. The layout locks to one screen at tablet size and scrolls normally on anything smaller.
@@ -148,7 +163,7 @@ There's **no login**. Anyone who can reach the dashboard can see what it shows:
 - room temperatures
 - your car's state and charge, and the places your drives started and ended (Tesla full-screen view)
 
-The Mac helper is also open to anyone on your network. Keep both on your home network, or behind a VPN like Tailscale. Don't expose them to the internet.
+The Mac and PC helpers are also open to anyone on your network. Keep both on your home network, or behind a VPN like Tailscale. Don't expose them to the internet.
 
 ## Not affiliated
 

@@ -19,7 +19,7 @@ This one is wired to **my** setup. Out of the box it supports:
 | **Linux server** | Read directly: the backend runs on this machine, in Docker | CPU, memory, disk, network graph, uptime, CPU temp. Tap for top apps by CPU, memory and network (network per app via `nethogs`). |
 | **Synology NAS** | SNMP v2c (read-only) | CPU, memory, volume, network, uptime, temp. Tap for top processes and connections per service. |
 | **Mac** | A small helper in `mac-helper/` running on the Mac | Same meters, plus CPU temp via [`macmon`](https://github.com/vladkens/macmon) and per-app network via `nettop`. |
-| **Windows PC** | A PowerShell helper in `pc-helper/` (nothing to install) | Same meters plus GPU load and video memory. Tap for top apps by CPU, memory and GPU. The panel **slides in only while the PC is on**, and the other three narrow to make room. |
+| **Windows PC** | A PowerShell helper in `pc-helper/` (nothing to install) | CPU, GPU and memory meters (disk shows only when C: is over 90% full; it's always in the full-screen view), network, video memory. Tap for top apps by CPU, memory and GPU. The panel **slides in only while the PC is on**, and the other three narrow to make room. |
 | **Plex** | [Tautulli](https://tautulli.com/) API | Who's watching what, with progress, plus a scrollable "recently watched" list. |
 | **MeshCore** | [RemoteTerm](https://github.com/jkingsman/Remote-Terminal-for-MeshCore) API | Latest mesh messages. Tap to switch to the repeater panel. |
 | **Solar repeater** | MeshCore repeater status, requested over the mesh through RemoteTerm | Battery voltage over 4 days, packets relayed per hour, airtime. |

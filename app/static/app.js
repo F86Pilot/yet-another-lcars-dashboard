@@ -120,6 +120,7 @@ function panelState(panel, entry) {
 // Tapping a system panel steps through what's using it: CPU → MEMORY → NETWORK → back.
 // The Windows PC can't split network use by app, so its third view is the GPU instead.
 const VIEW_NAMES = { cpu: "CPU", mem: "MEMORY", net: "NETWORK", gpu: "GPU" };
+const DISK_WARN_PCT = 90;   // the PC's hidden disk line returns above this
 const sysViews = (s) => ["overview", "cpu", "mem", s && s.top && s.top.net == null && s.top.gpu ? "gpu" : "net"];
 const lastSys = {};   // latest data per panel, so a tap redraws right away
 let lastStatus = {};  // the whole latest /api/status, for the full-screen views
@@ -209,7 +210,11 @@ function renderSystem(panel, entry) {
 
   setSegs(q(".s-cpu"), s.cpu_percent);
   q(".v-cpu").textContent = `${Math.round(s.cpu_percent)}%`;
+  // A panel with a GPU (the Windows PC) shows it in place of disk, so every panel has three lines.
+  // Disk comes back as a warning when it's nearly full; it's always in the full-screen view.
+  const diskPct = (s.disk.used / s.disk.total) * 100;
   q(".m-gpu").hidden = !s.gpu;
+  q(".m-disk").hidden = !!s.gpu && diskPct < DISK_WARN_PCT;
   if (s.gpu) {
     setSegs(q(".s-gpu"), s.gpu.percent);
     q(".v-gpu").textContent = `${Math.round(s.gpu.percent)}%`;
